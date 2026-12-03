@@ -26,7 +26,7 @@ The photos are about 1.5 MB in total (resized, with GPS and camera data removed)
 
 ## Built-in cases for testing
 
-The demo user is **Alex Chen, a Computer Science student**, at DMP 110 on **Wed, Nov 25 at 2:10 PM**. The clock doesn't move, so every participant sees the same thing.
+The demo user is **Alex Chen, a Computer Science student**, at Main Mall & University Blvd on **Wed, Nov 25 at 2:10 PM**. The clock doesn't move, so every participant sees the same thing.
 
 - **ICICS X237:** CS students only, so Alex **can** book it.
 - **Shrum 2005:** Chemical Engineering students only, so Alex **can't** book it.

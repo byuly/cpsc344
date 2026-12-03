@@ -67,7 +67,15 @@ select{padding:7px 8px;border:1px solid var(--line);border-radius:8px;background
 .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:3px}
 .tag{font-size:12px;color:var(--muted);background:var(--bg2);border-radius:6px;padding:1px 7px}
 .item:hover .tag{background:#ecece8}
-.tag.res{color:var(--accent);background:var(--accent-bg)}
+/* Room type badge: solid blue = you can reserve it, pale blue = reservable but not by you, outlined = drop-in */
+.kindrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:2px}
+.kind{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:650;line-height:1;padding:4px 8px;border-radius:6px;border:1.5px solid var(--accent);white-space:nowrap}
+.kind svg,.bpin svg,.maplegend svg{width:12px;height:12px;flex:none}
+.kind.res{background:var(--accent);color:#fff}
+.kind.locked{background:var(--accent-bg);color:var(--accent);border-color:var(--accent-bg)}
+.kind.drop{background:var(--bg);color:#4a4a46;border-color:#a3a39d}
+.pad>.kindrow{margin-bottom:8px}
+.pad>.kindrow .kind{font-size:13px;padding:6px 10px}
 .tag.no{color:var(--busy);background:var(--busy-bg)}
 .star{background:none;border:0;padding:12px 10px;font-size:18px;color:var(--muted);line-height:1}
 .star[aria-pressed="true"]{color:#c9930a}
@@ -179,6 +187,10 @@ h2{font-size:14px;margin:20px 0 8px}
 .maplegend{position:absolute;left:12px;bottom:20px;z-index:500;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--muted);display:grid;gap:4px}
 .lg{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--free);margin-right:6px;vertical-align:-2px}
 .lg.busy{background:var(--busy)}
+.bpin svg,.maplegend svg{color:var(--accent)}
+.bpin svg{margin-right:-2px}
+.bpin.sel svg{color:#fff}
+.maplegend svg{margin-right:6px;vertical-align:-2px}
 
 /* Mobile */
 .mtoggle{display:none}
@@ -209,6 +221,7 @@ h2{font-size:14px;margin:20px 0 8px}
       <div>Tap a building to see its spaces</div>
       <div><span class="lg"></span>Number = matching spaces</div>
       <div><span class="lg busy"></span>None available right now</div>
+      <div><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 7h12M5.5 1v3M10.5 1v3"/></svg>Has reservable rooms</div>
       <div style="font-size:11px">Simplified campus map</div>
     </div>
   </section>
@@ -229,7 +242,7 @@ h2{font-size:14px;margin:20px 0 8px}
 const BASE = new Date(2026, 10, 25);   // demo "today": Wed, Nov 25 2026
 const NOW  = 14*60 + 10;               // demo clock: 2:10 PM
 const USER = { name:"Alex Chen", cwl:"achen", program:"Computer Science", residence:"Totem Park",
-               loc:"DMP 110", lat:49.26135, lng:-123.24820 };
+               loc:"Main Mall & University Blvd", lat:49.26497, lng:-123.25276 };
 const MAX_BOOKING = 180;               // minutes per booking
 
 const H = h => h*60;
@@ -484,17 +497,22 @@ function accessTag(r){
   if (!r.access) return "";
   return eligible(r) ? `<span class="tag">${esc(r.access.tag)}</span>` : `<span class="tag no">Can't book · ${esc(r.access.tag)}</span>`;
 }
+const ICON_CAL='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 7h12M5.5 1v3M10.5 1v3"/></svg>';
+const ICON_SEAT='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 1.5V9h8M4 9v5.5M12 9v5.5"/></svg>';
+function kindBadge(r, long){
+  if (!r.bookable) return `<span class="kind drop">${ICON_SEAT}Drop-in${long?" · no booking needed":""}</span>`;
+  return `<span class="kind ${eligible(r)?"res":"locked"}">${ICON_CAL}Reservable</span>`;
+}
 function itemHTML(r){
   const s=status(r), saved=state.saved.has(r.id);
   return `<div class="item">
     <button class="item-main" data-open="${r.id}">
       ${listThumb(r)}<span class="itxt">
+      <span class="kindrow">${kindBadge(r)}${accessTag(r)}</span>
       <span class="name">${esc(r.name)}</span>
       <span class="meta">${esc(bld(r.bid).name)} · ${walk(r)} min walk</span>
       <span class="st ${s.key}">${esc(s.text)}</span>
       <span class="tags">
-        ${r.bookable?'<span class="tag res">Reservable</span>':'<span class="tag">Drop-in</span>'}
-        ${accessTag(r)}
         <span class="tag">${LABEL.noise[r.noise]}</span>
         <span class="tag">${LABEL.seating[r.seating]}</span>
         <span class="tag">${LABEL.outlets[r.outlets]}</span>
@@ -610,6 +628,7 @@ function renderRoom(c){
   panel.innerHTML = `<div class="pad">
     <button class="back" data-back>← Back</button>
     ${roomMedia(r, c.photo)}
+    <div class="kindrow">${kindBadge(r, true)}${accessTag(r)}</div>
     <h1>${esc(r.name)}</h1>
     <div class="meta"><button class="linkbtn" data-bld="${b.id}">${esc(b.name)}</button> · ${walk(r)} min walk${r.size?" · "+esc(r.size):""}</div>
     ${r.note?`<div class="meta">${esc(r.note)}</div>`:""}
@@ -878,9 +897,9 @@ function visibleIds(){
   if (state.tab==="bookings") return [...new Set(state.bookings.map(b=>b.roomId))];
   return filtered().map(r=>r.id);
 }
-function bpinIcon(b, n, ok, sel){
+function bpinIcon(b, n, ok, sel, res){
   return L.divIcon({ className:"pinwrap", iconSize:[0,0],
-    html:`<div class="bpin ${ok?"":"none"} ${sel?"sel":""}">${esc(b.short)}<b>${n}</b></div>` });
+    html:`<div class="bpin ${ok?"":"none"} ${sel?"sel":""}">${res?ICON_CAL:""}${esc(b.short)}<b>${n}</b></div>` });
 }
 function updateMarkers(){
   if (!map) return;
@@ -890,7 +909,7 @@ function updateMarkers(){
   BUILDINGS.forEach(b=>{
     const list=by[b.id], m=markers[b.id];
     if (list){
-      m.setIcon(bpinIcon(b, list.length, list.some(r=>status(r).avail), b.id===selB));
+      m.setIcon(bpinIcon(b, list.length, list.some(r=>status(r).avail), b.id===selB, list.some(r=>r.bookable)));
       m.setZIndexOffset(b.id===selB?1000:0);
       if (!map.hasLayer(m)) m.addTo(map);
     } else if (map.hasLayer(m)) map.removeLayer(m);
@@ -930,9 +949,9 @@ function drawCampus(){
   STREETS.forEach(([name,a,b,,lab])=>{
     L.marker(uv(...lab),{icon:textIcon(name, a[0]===b[0] ? -26.6 : 63.4),interactive:false,keyboard:false,zIndexOffset:-2000}).addTo(map);
   });
-  BUILDINGS.concat([{lat:USER.lat,lng:USER.lng,small:true}]).forEach(b=>{
+  BUILDINGS.forEach(b=>{
     const [u,v]=toUV(b.lat,b.lng);
-    L.polygon(rect(u,v,32,b.small?24:32),{color:"#cdc6b8",weight:1,fillColor:"#e4dfd5",fillOpacity:1,interactive:false}).addTo(map);
+    L.polygon(rect(u,v,32,32),{color:"#cdc6b8",weight:1,fillColor:"#e4dfd5",fillOpacity:1,interactive:false}).addTo(map);
   });
 }
 function fitCampus(){ if (map) map.fitBounds(L.latLngBounds(BUILDINGS.map(b=>[b.lat,b.lng]).concat([[USER.lat,USER.lng]])), {padding:[40,40]}); }
