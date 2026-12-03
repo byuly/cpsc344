@@ -179,7 +179,7 @@ h2{font-size:14px;margin:20px 0 8px}
 /* Map */
 .leaflet-container{background:#efebe3;font-family:inherit}
 .pinwrap{background:none;border:0}
-.street{position:absolute;white-space:nowrap;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#a59d8e;pointer-events:none}
+.street{position:absolute;white-space:nowrap;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#7d7566;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 3px #fff;pointer-events:none}
 .bpin{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;display:flex;align-items:center;gap:6px;background:#fff;border:2px solid var(--free);color:var(--text);font:600 12px/1 system-ui,sans-serif;padding:3px 3px 3px 9px;border-radius:999px;box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:pointer}
 .bpin b{background:var(--free);color:#fff;border-radius:999px;min-width:18px;height:18px;display:grid;place-items:center;font-size:11px;padding:0 5px}
 .bpin.none{border-color:var(--busy)} .bpin.none b{background:var(--busy)}
@@ -192,6 +192,14 @@ h2{font-size:14px;margin:20px 0 8px}
 .bpin.sel svg{color:#fff}
 .maplegend svg{margin-right:6px;vertical-align:-2px}
 
+.routerow{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;margin-top:12px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
+.routerow:hover{background:var(--bg2)}
+.routerow .go{color:var(--accent);font-size:13px;white-space:nowrap}
+.routecard{position:absolute;top:12px;left:58px;z-index:500;max-width:calc(100% - 70px);background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.routecard[hidden]{display:none}
+.routecard .big{font-size:18px;font-weight:650;color:var(--accent)}
+.routelabel{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;background:var(--accent);color:#fff;font:650 13px/1 system-ui,sans-serif;padding:7px 10px;border-radius:8px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+
 /* Mobile */
 .mtoggle{display:none}
 @media (max-width:760px){
@@ -201,6 +209,7 @@ h2{font-size:14px;margin:20px 0 8px}
   #panel{border-right:0}
   .app[data-view="list"] #mapwrap{display:none}
   .app[data-view="map"] #panel{display:none}
+  .routecard:not([hidden])~.maplegend{display:none}
   .mtoggle{display:flex;position:fixed;left:0;right:0;bottom:0;height:52px;border-top:1px solid var(--line);background:var(--bg)}
   .mtoggle button{flex:1;background:none;border:0;color:var(--muted)}
   .mtoggle button[aria-pressed="true"]{color:var(--text);font-weight:600}
@@ -217,6 +226,7 @@ h2{font-size:14px;margin:20px 0 8px}
   <section id="panel" aria-live="polite"></section>
   <section id="mapwrap" aria-label="Campus map">
     <div id="map"></div>
+    <div class="routecard" id="routecard" hidden></div>
     <div class="maplegend" aria-hidden="true">
       <div>Tap a building to see its spaces</div>
       <div><span class="lg"></span>Number = matching spaces</div>
@@ -366,12 +376,9 @@ function seeded(str){
   let h=2166136261; for (const c of str){ h^=c.charCodeAt(0); h=Math.imul(h,16777619); }
   return () => { h=Math.imul(h^(h>>>15),2246822507); h=Math.imul(h^(h>>>13),3266489909); h^=h>>>16; return (h>>>0)/4294967296; };
 }
-function walkB(b){
-  const R=6371000, rad=x=>x*Math.PI/180;
-  const dLat=rad(b.lat-USER.lat), dLng=rad(b.lng-USER.lng);
-  const a=Math.sin(dLat/2)**2+Math.cos(rad(USER.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;
-  return Math.max(1, Math.round(2*R*Math.asin(Math.sqrt(a))*1.3/80));   // 1.3 detour factor, ~80 m/min
-}
+const metres = b => routeTo(b).metres;                                  // along the drawn route
+const walkB = b => Math.max(1, Math.round(metres(b)/80));               // ~80 m/min
+const distText = b => `${Math.round(metres(b)/10)*10} m`;
 const walk = r => walkB(bld(r.bid));
 function stars(n){ const f=Math.round(n); return "★".repeat(f)+"☆".repeat(5-f); }
 function eligible(r){
@@ -448,7 +455,7 @@ function filtered(){
     if (f.walk && walk(r)>f.walk) return false;
     return true;
   });
-  const sorts={ distance:(a,b)=>walk(a)-walk(b), seats:(a,b)=>seatsNow(b)-seatsNow(a), rating:(a,b)=>b.rating-a.rating };
+  const sorts={ distance:(a,b)=>metres(bld(a.bid))-metres(bld(b.bid)), seats:(a,b)=>seatsNow(b)-seatsNow(a), rating:(a,b)=>b.rating-a.rating };
   return list.sort(sorts[f.sort]);
 }
 const filtersActive = () => JSON.stringify({...state.f, sort:""}) !== JSON.stringify({...DEFAULT_F, sort:""});
@@ -510,7 +517,7 @@ function itemHTML(r){
       ${listThumb(r)}<span class="itxt">
       <span class="kindrow">${kindBadge(r)}${accessTag(r)}</span>
       <span class="name">${esc(r.name)}</span>
-      <span class="meta">${esc(bld(r.bid).name)} · ${walk(r)} min walk</span>
+      <span class="meta">${esc(bld(r.bid).name)} · ${walk(r)} min walk · ${distText(bld(r.bid))}</span>
       <span class="st ${s.key}">${esc(s.text)}</span>
       <span class="tags">
         <span class="tag">${LABEL.noise[r.noise]}</span>
@@ -546,7 +553,7 @@ function renderFind(){
         ${selHTML("noise","Noise",[["any","Any"],["quiet","Quiet only"],["low","Low or quieter"],["moderate","Moderate or quieter"]])}
         ${selHTML("seating","Seating",[["any","Any"],["tables","Tables"],["soft","Soft seating"],["counter","Counter seating"]])}
         ${selHTML("group","Group size",[1,2,3,4,5,6,8,10,12].map(n=>[n, n===1?"Just me":n+" people"]))}
-        ${selHTML("walk","Distance",[[0,"Any"],[5,"≤ 5 min walk"],[10,"≤ 10 min walk"],[15,"≤ 15 min walk"]])}
+        ${selHTML("walk","Distance",[[0,"Any"],[5,"≤ 5 min walk"],[7,"≤ 7 min walk"],[10,"≤ 10 min walk"]])}
       </div>
       <button class="reset" data-reset>Clear filters</button>
     </div>
@@ -577,6 +584,12 @@ function renderSaved(){
     <div class="list">${list.length?list.map(itemHTML).join(""):`<div class="empty">Tap ☆ on any space to save it here.</div>`}</div>`;
 }
 
+/* Route summary on the building and room screens; tapping it shows the route on the map. */
+function routeRow(b){
+  return `<button class="routerow" data-route><span><b>${walkB(b)} min walk · ${distText(b)}</b><br>
+    <span class="meta">From ${esc(USER.loc)} via ${esc(routeTo(b).via.join(", then "))}</span></span><span class="go">Show route →</span></button>`;
+}
+
 /* --- Building (opened from the map) --- */
 function renderBuilding(c){
   const b=bld(c.bid), all=ROOMS.filter(r=>r.bid===b.id);
@@ -586,7 +599,8 @@ function renderBuilding(c){
   panel.innerHTML = `<div class="pad">
       <button class="back" data-back>← Back</button>
       <h1>${esc(b.name)}</h1>
-      <div class="meta">${walkB(b)} min walk from ${esc(USER.loc)} · ${all.length} study space${all.length===1?"":"s"} · ${nowFree} available now</div>
+      <div class="meta">${all.length} study space${all.length===1?"":"s"} · ${nowFree} available now</div>
+      ${routeRow(b)}
     </div>
     <div class="list">
       ${useFilter?`<div class="meta" style="padding:0 10px">Showing ${matching.length} of ${all.length} that match your filters</div>`:""}
@@ -630,7 +644,7 @@ function renderRoom(c){
     ${roomMedia(r, c.photo)}
     <div class="kindrow">${kindBadge(r, true)}${accessTag(r)}</div>
     <h1>${esc(r.name)}</h1>
-    <div class="meta"><button class="linkbtn" data-bld="${b.id}">${esc(b.name)}</button> · ${walk(r)} min walk${r.size?" · "+esc(r.size):""}</div>
+    <div class="meta"><button class="linkbtn" data-bld="${b.id}">${esc(b.name)}</button> ${r.size?" · "+esc(r.size):""}</div>
     ${r.note?`<div class="meta">${esc(r.note)}</div>`:""}
     <div class="statuscard ${s.key}">
       <div class="big">${esc(s.text)}</div>
@@ -638,8 +652,9 @@ function renderRoom(c){
       <div class="updated">${updatedLine(r)}</div>
     </div>
     ${accessLine(r)}
+    ${routeRow(b)}
     <dl class="facts">
-      <div class="fact"><dt>Distance</dt><dd>${walk(r)} min walk</dd></div>
+      <div class="fact"><dt>Distance</dt><dd>${walk(r)} min · ${distText(b)}</dd></div>
       <div class="fact"><dt>Seating</dt><dd>${LABEL.seating[r.seating]}</dd></div>
       <div class="fact"><dt>Noise</dt><dd>${LABEL.noise[r.noise]}</dd></div>
       <div class="fact"><dt>Outlets</dt><dd>${LABEL.outlets[r.outlets]}</dd></div>
@@ -887,6 +902,7 @@ function render(){
   else if (c.screen==="confirm") renderConfirm();
   else if (c.screen==="arrive") renderArrive(c);
   updateMarkers();
+  updateRoute();
   panel.scrollTop=0;
 }
 
@@ -925,7 +941,7 @@ function uv(u,v){ const e=u*AU[0]+v*AV[0], n=u*AU[1]+v*AV[1]; return [ORIGIN[0]+
 function toUV(lat,lng){ const e=(lng-ORIGIN[1])*M_E, n=(lat-ORIGIN[0])*M_N; return [e*AU[0]+n*AU[1], e*AV[0]+n*AV[1]]; }
 // [name, start [u,v], end [u,v], major?, label position [u,v]]
 const STREETS=[
-  ["Main Mall",            [-300,-35],[1350,-35], true,  [560,-35]],
+  ["Main Mall",            [-300,-35],[1350,-35], true,  [620,-35]],
   ["East Mall",            [-300,160],[1350,160], true,  [820,160]],
   ["West Mall",            [-300,-195],[1350,-195],false,[560,-195]],
   ["Health Sciences Mall", [490,240],[1350,240],  false, [880,240]],
@@ -935,6 +951,86 @@ const STREETS=[
   ["University Blvd",      [490,-35],[490,720],   true,  [490,340]],
   ["Agronomy Rd",          [1052,-330],[1052,720],true,  [1052,560]],
 ];
+
+/* Walking route: shortest path along STREETS from the demo user to a building, in the same local metres. */
+const gap=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+const clamp=(x,a,b)=>Math.min(Math.max(x,Math.min(a,b)),Math.max(a,b));
+function streetAccess(p){          // where you can step onto a street from p (the nearest street, plus any about as close)
+  const all=STREETS.map(([,a,b],i)=>{ const q=[clamp(p[0],a[0],b[0]),clamp(p[1],a[1],b[1])]; return {i,p:q,d:gap(p,q)}; });
+  const min=Math.min(...all.map(x=>x.d));
+  return all.filter(x=>x.d<=min*1.25+5);
+}
+const routes={};
+function routeTo(b){
+  if (routes[b.id]) return routes[b.id];
+  const from=toUV(USER.lat,USER.lng), to=toUV(b.lat,b.lng), nodes=[];
+  streetAccess(from).forEach(x=>nodes.push({i:x.i,p:x.p,cost:x.d,prev:null}));
+  streetAccess(to).forEach(x=>nodes.push({i:x.i,p:x.p,cost:Infinity,prev:null,exit:x.d}));
+  STREETS.forEach(([,a,c],i)=>STREETS.forEach(([,d,e],j)=>{      // i runs along u, j runs along v
+    if (a[1]!==c[1] || d[0]!==e[0]) return;
+    const x=[d[0],a[1]];
+    if (clamp(x[0],a[0],c[0])===x[0] && clamp(x[1],d[1],e[1])===x[1])
+      nodes.push({i,p:x,cost:Infinity,prev:null},{i:j,p:x,cost:Infinity,prev:null});
+  }));
+  const open=new Set(nodes);
+  while (open.size){
+    const n=[...open].reduce((m,x)=>x.cost<m.cost?x:m); open.delete(n);
+    open.forEach(m=>{
+      const step = m.i===n.i ? gap(n.p,m.p) : gap(n.p,m.p)<1 ? 1 : Infinity;   // turning costs 1 m, so ties go to fewer turns
+      if (n.cost+step<m.cost){ m.cost=n.cost+step; m.prev=n; }
+    });
+  }
+  let n=nodes.filter(x=>x.exit!==undefined).reduce((m,x)=>x.cost+x.exit<m.cost+m.exit?x:m);
+  const pts=[to], via=[];
+  for (; n; n=n.prev){
+    pts.unshift(n.p);
+    if (n.prev && n.prev.i===n.i && gap(n.p,n.prev.p)>20 && via[0]!==STREETS[n.i][0]) via.unshift(STREETS[n.i][0]);
+  }
+  pts.unshift(from);
+  const len=pts.slice(1).reduce((t,p,k)=>t+gap(pts[k],p),0);
+  return routes[b.id]={pts, via, metres:len};
+}
+function pointAlong(pts, d){
+  for (let k=1;k<pts.length;k++){
+    const g=gap(pts[k-1],pts[k]);
+    if (d<=g && g>0) return pts[k-1].map((x,m)=>x+(pts[k][m]-x)*d/g);
+    d-=g;
+  }
+  return pts[pts.length-1];
+}
+let routeLayer=null, routeBid=null, youDot=null;
+function updateRoute(){
+  if (!map) return;
+  const c=cur(), bid = !c || c.screen==="arrive" ? null : c.bid || (c.roomId ? byId(c.roomId).bid : null);
+  const card=document.getElementById("routecard"), b=bid && bld(bid);
+  card.hidden=!b;
+  if (b) card.innerHTML=`<div class="big">${walkB(b)} min · ${distText(b)}</div>
+    <div>Walk to <b>${esc(c.roomId?byId(c.roomId).name:b.name)}</b></div><div class="meta">via ${esc(routeTo(b).via.join(", then "))}</div>`;
+  if (bid===routeBid) return;
+  routeBid=bid;
+  if (routeLayer){ routeLayer.remove(); routeLayer=null; }
+  Object.assign(youDot.getTooltip().options, b ? {direction:"left",offset:[-8,0]} : {direction:"right",offset:[8,0]});
+  youDot.setTooltipContent(b ? "You" : "You · "+USER.loc);
+  if (b){
+    const {pts,metres:len}=routeTo(b), ll=pts.map(p=>uv(...p)), k=ll.length-1;
+    const line=(p,o)=>L.polyline(p,{interactive:false,lineCap:"round",lineJoin:"round",...o});
+    routeLayer=L.layerGroup([
+      line(ll.slice(0,k),{color:"#fff",weight:10}),
+      line(ll.slice(0,k),{color:"#1f5fbf",weight:6}),
+      line(ll.slice(k-1),{color:"#1f5fbf",weight:5,dashArray:"1 9"}),       // from the street to the building
+      L.marker(uv(...pointAlong(pts,len/2)),{interactive:false,keyboard:false,zIndexOffset:900,
+        icon:L.divIcon({className:"pinwrap",iconSize:[0,0],html:`<div class="routelabel">${walkB(b)} min · ${distText(b)}</div>`})})
+    ]).addTo(map);
+    youDot.bringToFront();
+  }
+  fitMap();
+}
+function fitMap(){
+  if (!map || !document.getElementById("map").offsetWidth) return;         // hidden on phones until "Map" is tapped
+  if (routeBid) map.fitBounds(L.latLngBounds(routeTo(bld(routeBid)).pts.map(p=>uv(...p))),
+    {paddingTopLeft:[70,120], paddingBottomRight:[70,60], maxZoom:17, animate:false});
+  else fitCampus();
+}
 function rect(u,v,hu,hv){ return [uv(u-hu,v-hv),uv(u-hu,v+hv),uv(u+hu,v+hv),uv(u+hu,v-hv)]; }
 function textIcon(text, angle){
   return L.divIcon({className:"pinwrap", iconSize:[0,0],
@@ -954,8 +1050,8 @@ function drawCampus(){
     L.polygon(rect(u,v,32,32),{color:"#cdc6b8",weight:1,fillColor:"#e4dfd5",fillOpacity:1,interactive:false}).addTo(map);
   });
 }
-function fitCampus(){ if (map) map.fitBounds(L.latLngBounds(BUILDINGS.map(b=>[b.lat,b.lng]).concat([[USER.lat,USER.lng]])), {padding:[40,40]}); }
-let fittedOnShow=false;
+function fitCampus(){ if (map) map.fitBounds(L.latLngBounds(BUILDINGS.map(b=>[b.lat,b.lng]).concat([[USER.lat,USER.lng]])), {padding:[40,40], animate:false}); }
+let shownRoute;                    // what the phone map was last fitted to
 function initMap(){
   const el=document.getElementById("map");
   if (!window.L){ el.innerHTML='<div class="mapfail">The map needs an internet connection to load. The list still works.</div>'; return; }
@@ -964,7 +1060,7 @@ function initMap(){
                 minZoom:15, maxZoom:18, zoomSnap:0.5});
   drawCampus();
   fitCampus();
-  L.circleMarker([USER.lat,USER.lng],{radius:7,color:"#fff",weight:2,fillColor:"#1f5fbf",fillOpacity:1})
+  youDot=L.circleMarker([USER.lat,USER.lng],{radius:7,color:"#fff",weight:2,fillColor:"#1f5fbf",fillOpacity:1})
     .addTo(map).bindTooltip("You · "+USER.loc,{permanent:true,direction:"right",offset:[8,0]});
   BUILDINGS.forEach(b=>{
     markers[b.id]=L.marker([b.lat,b.lng],{icon:bpinIcon(b,0,true,false),title:b.name,keyboard:true})
@@ -979,13 +1075,12 @@ function setView(v){
   state.view=v;
   document.getElementById("app").dataset.view=v;
   document.querySelectorAll("#mtoggle button").forEach(b=>b.setAttribute("aria-pressed", b.dataset.mview===v));
-  if (v==="map" && map) setTimeout(()=>{ map.invalidateSize(); if (!fittedOnShow){ fitCampus(); fittedOnShow=true; } },0);
+  if (v==="map" && map) setTimeout(()=>{ map.invalidateSize(); if (routeBid || shownRoute!==routeBid){ fitMap(); shownRoute=routeBid; } },0);
 }
 function openBuilding(bid, fromMap){
   if (fromMap) state.stack=[];
   go({screen:"building", bid});
   setView("list");
-  if (map) map.panTo([bld(bid).lat, bld(bid).lng]);
 }
 function openRoom(id){ go({screen:"room", roomId:id}); setView("list"); }
 function startBooking(roomId, existing){
@@ -1019,6 +1114,7 @@ document.addEventListener("click", e=>{
   const d=t.dataset;
   if (d.tab){ state.tab=d.tab; state.stack=[]; render(); }
   else if (d.mview){ setView(d.mview); }
+  else if (d.route!==undefined){ setView("map"); }
   else if (d.back!==undefined){ back(); }
   else if (d.open){ openRoom(d.open); }
   else if (d.bld){ go({screen:"building", bid:d.bld}); }

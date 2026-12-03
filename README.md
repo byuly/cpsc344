@@ -16,6 +16,7 @@ The photos are about 1.5 MB in total (resized, with GPS and camera data removed)
 | --- | --- |
 | Search list | **Find** tab. Filter by noise, outlets, seating, group size, distance, "available now", and "rooms I can book". |
 | Map → building | Tap a building pin on the map. The building screen lists its study spaces. |
+| Walking route | Open any building or space. The map draws the route from your position with its time and distance. **Show route** re-centres it (on a phone, it switches to the map). |
 | Room | Tap any space. Photos, live status, who can book it, facts, today's schedule, **Book this room**, and **See reviews**. |
 | Booking | **Book this room**. Shows whether you're eligible, a 7-day picker, and a time grid (tap a start time, then an end time). |
 | Confirmation | After **Confirm booking**. Includes a preview of the confirmation email. |
